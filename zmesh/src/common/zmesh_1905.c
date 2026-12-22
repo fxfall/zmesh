@@ -219,8 +219,22 @@ zmesh_err_t zmesh_ext_put_caps(struct zmesh_cmdu_writer *w,
 zmesh_err_t zmesh_ext_put_intent(struct zmesh_cmdu_writer *w,
 				 const struct zmesh_intent_ir *intent, uint8_t flags)
 {
-	uint8_t body[12 + 32 + 64];
-	size_t slen, plen;
+	/* Format (all big-endian):
+	 *   tx_id         : uint32
+	 *   akm_mask      : uint8
+	 *   channel_2g    : uint8  (0 = unset/any)
+	 *   channel_5g    : uint8  (0 = unset/any)
+	 *   rflags        : uint8  (bit0=band_steering, bit1=11k, bit2=11v,
+	 *                           bit3=11r, bit4=5G credential override)
+	 *   slen          : uint8  followed by ssid bytes
+	 *   plen          : uint8  followed by passphrase bytes
+	 *   [only when rflags bit4 set]
+	 *   akm_mask_5g   : uint8
+	 *   slen_5g       : uint8  followed by ssid_5g bytes
+	 *   plen_5g       : uint8  followed by passphrase_5g bytes
+	 */
+	uint8_t body[12 + 32 + 64 + 1 + 1 + 32 + 1 + 64];
+	size_t slen, plen, slen5, plen5;
 	uint8_t rflags = 0U;
 	size_t off = 0U;
 
@@ -228,6 +242,8 @@ zmesh_err_t zmesh_ext_put_intent(struct zmesh_cmdu_writer *w,
 		return ZMESH_ERR_INVAL;
 	slen = strnlen(intent->ssid, 32U);
 	plen = strnlen(intent->passphrase, 64U);
+	slen5 = strnlen(intent->ssid_5g, 32U);
+	plen5 = strnlen(intent->passphrase_5g, 64U);
 	if (intent->band_steering)
 		rflags |= 0x01U;
 	if (intent->roam_11k)
@@ -236,6 +252,8 @@ zmesh_err_t zmesh_ext_put_intent(struct zmesh_cmdu_writer *w,
 		rflags |= 0x04U;
 	if (intent->roam_11r)
 		rflags |= 0x08U;
+	if (slen5 > 0U)
+		rflags |= 0x10U;
 
 	put_be32(body + off, intent->tx_id);
 	off += 4U;
@@ -252,6 +270,19 @@ zmesh_err_t zmesh_ext_put_intent(struct zmesh_cmdu_writer *w,
 	if (plen > 0U) {
 		memcpy(body + off, intent->passphrase, plen);
 		off += plen;
+	}
+	if ((rflags & 0x10U) != 0U) {
+		body[off++] = intent->akm_mask_5g;
+		body[off++] = (uint8_t)slen5;
+		if (slen5 > 0U) {
+			memcpy(body + off, intent->ssid_5g, slen5);
+			off += slen5;
+		}
+		body[off++] = (uint8_t)plen5;
+		if (plen5 > 0U) {
+			memcpy(body + off, intent->passphrase_5g, plen5);
+			off += plen5;
+		}
 	}
 	return put_ext_tlv(w, ZMESH_EXT_SUB_INTENT_DELTA, flags, body, (uint16_t)off);
 }

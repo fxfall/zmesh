@@ -383,6 +383,14 @@ static bool load_json_config(struct zmeshd_state *st, const char *conf_path)
 		(void)snprintf(st->intent.ssid, sizeof(st->intent.ssid), "%.32s", s);
 	if (json_get_str(buf, "encryption", s, sizeof(s)) && s[0])
 		st->intent.akm_mask = parse_encryption_akm(s);
+	if (json_get_str(buf, "ssid_5g", s, sizeof(s)) && s[0])
+		(void)snprintf(st->intent.ssid_5g, sizeof(st->intent.ssid_5g), "%.32s", s);
+	if (json_get_str(buf, "key_5g", s, sizeof(s)))
+		(void)snprintf(st->intent.passphrase_5g, sizeof(st->intent.passphrase_5g), "%.64s", s);
+	if (json_get_str(buf, "encryption_5g", s, sizeof(s)) && s[0])
+		st->intent.akm_mask_5g = parse_encryption_akm(s);
+	else
+		st->intent.akm_mask_5g = st->intent.akm_mask;
 	if (json_get_str(buf, "mod_dir", s, sizeof(s)) && s[0])
 		(void)snprintf(st->mod_dir, sizeof(st->mod_dir), "%.159s", s);
 	if (json_get_str(buf, "profile_dir", s, sizeof(s)) && s[0])
@@ -392,6 +400,10 @@ static bool load_json_config(struct zmeshd_state *st, const char *conf_path)
 
 	if (json_get_bool(buf, "smart_connect", &bv))
 		st->roam_cfg.smart_connect = bv;
+	/* Smart-connect on means a single SSID across all bands; the per-band
+	 * 5G override is only meaningful when smart-connect is disabled. */
+	if (st->roam_cfg.smart_connect)
+		st->intent.ssid_5g[0] = '\0';
 	if (json_get_bool(buf, "mlo_enable", &bv))
 		st->roam_cfg.mlo_enable = bv;
 	if (json_get_bool(buf, "band_steering", &bv)) {
